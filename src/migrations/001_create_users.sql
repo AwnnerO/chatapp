@@ -1,0 +1,10 @@
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS users (
+	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	email VARCHAR(200) UNIQUE NOT NULL,
+	password_hash VARCHAR(100) NOT NULL,
+	created_at TIMESTAMPTZ DEFAULT NOW(),
+	last_seen TIMESTAMPTZ,
+    	is_verified BOOLEAN DEFAULT false
+);

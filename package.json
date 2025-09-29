@@ -1,0 +1,27 @@
+{
+	"name": "chat-app",
+	"version": "1.0.0",
+	"type": "module",
+	"scripts": {
+		"start": "node dist/server/worker.js",
+		"dev": "nodemon src/server/worker.ts",
+		"migrate": "node --no-warnings --loader ts-node/esm scripts/run-migrations.ts",
+		"test:unit": "node --no-warnings --loader ts-node/esm tests/unitTests/$npm_config_file"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"description": "",
+	"devDependencies": {
+		"@types/node": "^24.5.2",
+		"ts-node": "^10.9.2",
+		"typescript": "^5.9.2"
+	},
+	"dependencies": {
+		"@types/pg": "^8.15.5",
+		"dotenv": "^17.2.2",
+		"nodemon": "^3.1.10",
+		"pg": "^8.16.3",
+		"uWebSockets.js": "github:uNetworking/uWebSockets.js#v20.52.0"
+	}
+}
