@@ -1,6 +1,7 @@
 import uWS, { type HttpRequest, type HttpResponse, type TemplatedApp, type us_listen_socket } from "uWebSockets.js";
 import { connectToDB } from "../db/pool.js";
 import HttpRpc from "../rpc/httpRPC/methods/index.httpRPC.js";
+import UsersEntity from "../rpc/httpRPC/entities/users.entity.js";
 
 export async function createHttpServer() {
 	try {
@@ -29,6 +30,8 @@ export async function createHttpServer() {
 	});
 
 	new HttpRpc(app);
+
+	UsersEntity();
 
 	const PORT = Number(process.env.PORT) || 2001;
 

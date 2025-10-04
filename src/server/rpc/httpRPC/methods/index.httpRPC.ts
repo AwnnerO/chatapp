@@ -6,6 +6,7 @@ export default class HttpRpc {
 
 	constructor(app: TemplatedApp) {
 		HttpRpc.app = app;
+		HttpRpc.registered = new Set<string>;
 	}
 
 	static getApp(): TemplatedApp {

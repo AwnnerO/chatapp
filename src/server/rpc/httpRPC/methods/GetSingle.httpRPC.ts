@@ -1,85 +1,78 @@
 import type { HttpRequest, HttpResponse } from "uWebSockets.js";
 import { readJsonBody, runMiddlewares, sendJson, type uWSMiddleware } from "../../../../utils/http.utils.js";
 import HttpRpc from "./index.httpRPC.js";
-import { pool } from "../../../db/pool.js";
 import { AbortEvent } from "../../../../utils/http-events.utils.js";
-
+import { dbQuery } from "../../../../utils/db.utils.js";
 
 interface GetSingleOptions {
 	tableName: string;
+	registerRoute?: boolean;
 	preMiddlewares?: uWSMiddleware[];
 	postMiddlewares?: uWSMiddleware[];
 	idField?: string;
 }
 
 export default class GetSingle {
+	private tableName: string;
+	private idField: string;
+
 	constructor(options: GetSingleOptions) {
-		const { tableName, preMiddlewares = [], postMiddlewares = [], idField = "id" } = options;
+		const { tableName, registerRoute = true, idField = "id" } = options;
+		this.tableName = tableName;
+		this.idField = idField;
 
-		const app = HttpRpc.getApp();
-
-		const route = `/api/${tableName}/getSingle`;
-		if (HttpRpc.isRouteRegistered(route)) {
-			console.warn(`[HTTP RPC WARNING]: Route ${route} is already registered.`);
-			return;
+		if (registerRoute) {
+			this.registerHttpRoute(options);
 		}
+	}
 
-		app.post(`/api/${tableName}/getSingle`, async (res: HttpResponse, req: HttpRequest) => {
+	async fetchOne(value: any) {
+		const query = `SELECT * FROM ${this.tableName} WHERE ${this.idField} = $1`;
+		const rows: any[] = await dbQuery(query, [value]);
+		return rows[0] ?? null;
+	}
+
+	private registerHttpRoute(options: GetSingleOptions) {
+		const { preMiddlewares = [], postMiddlewares = [] } = options;
+		const app = HttpRpc.getApp();
+		const route = `/api/${this.tableName}/getSingle`;
+
+		if (HttpRpc.isRouteRegistered(route)) return;
+
+		app.post(route, (res: HttpResponse, req: HttpRequest) => {
 			const abort = new AbortEvent(true);
-			abort.on(() => {
-				console.warn(`[HTTP RPC WARNING]: Request aborted for ${route}`);
-			});
-			res.onAborted(() => {
-				abort.trigger();
-				return;
-			});
+			abort.on(() => console.warn(`[HTTP RPC WARNING]: Request aborted for ${route}`));
+			res.onAborted(() => abort.trigger());
 
-			void (async function() {
+			const headers = { authorization: req.getHeader("authorization") };
+
+			void (async () => {
 				try {
 					const body: any = await readJsonBody(res);
-					if (!(idField in body)) {
-						sendJson({
-							res,
-							data: { error: { code: "MISSING_FIELD", message: `Missing field '${idField}'` } },
-							status: "400 Bad Request"
-						}); return;
-					}
-
-					const value = body[idField];
-
-					const preMW = await runMiddlewares({ res, req, middlewares: preMiddlewares });
-					if (!preMW) return;
-
-					try {
-						const result = await pool.query(`Select * From ${tableName} Where ${idField} = $1`, [value]);
-						if (result.rowCount === 0) {
-							sendJson({ res, data: { error: { code: "NOT_FOUND", message: "Not Found" } }, status: "404 Not Found" });
-							return;
-						}
-
-						const postMW = await runMiddlewares({ res, req, middlewares: postMiddlewares });
-						if (!postMW) return;
-
-						sendJson({ res, data: result.rows[0], status: "200 OK" });
-
-					} catch (err) {
-						const message = err instanceof Error ? err.message : String(err);
-						console.error(`[HTTP RPC ERROR] GetSingle failed: ${err}`);
-						sendJson({
-							res, data: { error: { code: "DB_ERROR", message: "Database error during getSingle" }, detail: message },
-							status: "500 Internal Server Error"
-						});
+					if (!(this.idField in body)) {
+						sendJson({ res, data: { error: `Missing field '${this.idField}'` }, status: "400 Bad Request" });
 						return;
 					}
 
+					const preMW = await runMiddlewares({ res, middlewares: preMiddlewares, extra: { headers, body } });
+					if (!preMW) return;
+
+					const row = await this.fetchOne(body[this.idField]);
+					if (!row) {
+						sendJson({ res, data: { error: "Not Found" }, status: "404 Not Found" });
+						return;
+					}
+
+					const postMW = await runMiddlewares({ res, middlewares: postMiddlewares, extra: { headers, body, row } });
+					if (!postMW) return;
+
+					sendJson({ res, data: row, status: "200 OK" });
 				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					console.error(`[HTTP RPC ERROR] GetSingle failed: ${err}`);
 					sendJson({
-						res, data: { error: { code: "DB_ERROR", message: "Database error during getSingle" }, detail: message },
+						res,
+						data: { error: "DB_ERROR", detail: (err as Error).message },
 						status: "500 Internal Server Error"
 					});
-					return;
 				}
 			})();
 		});
